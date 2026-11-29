@@ -73,7 +73,8 @@ function get_loss_function end
 function get_loss_function(
         init_params, loss_function, train_set, eltype0, ::GridTraining; τ = nothing
     )
-    train_set = train_set |> safe_get_device(init_params) |> EltypeAdaptor{eltype0}()
+    dev = safe_get_device(init_params)
+    train_set = train_set |> dev |> EltypeAdaptor{eltype0}(dev)
     return θ -> mean(abs2, loss_function(train_set, θ))
 end
 
@@ -114,7 +115,7 @@ function get_loss_function(
     dev = safe_get_device(init_params)
     return θ -> begin
         sets = generate_random_points(strategy.points, bound, eltypeθ) |> dev |>
-            EltypeAdaptor{recursive_eltype(θ)}()
+            EltypeAdaptor{recursive_eltype(θ)}(dev)
         return mean(abs2, loss_function(sets, θ))
     end
 end
@@ -183,14 +184,14 @@ function get_loss_function(
             sets = @ignore_derivatives QuasiMonteCarlo.sample(
                 points, bound[1], bound[2], sampling_alg
             )
-            sets = sets |> dev |> EltypeAdaptor{eltypeθ}()
+            sets = sets |> dev |> EltypeAdaptor{eltypeθ}(dev)
             return mean(abs2, loss_function(sets, θ))
         end
     else
         point_batch = generate_quasi_random_points_batch(
             points, bound, eltypeθ, sampling_alg, minibatch
         ) |> dev |>
-            EltypeAdaptor{eltypeθ}()
+            EltypeAdaptor{eltypeθ}(dev)
         θ -> mean(abs2, loss_function(point_batch[rand(1:minibatch)], θ))
     end
 end
@@ -257,7 +258,7 @@ function get_loss_function(
         θ,
     ) -> begin
         function integrand(x, θ)
-            x = x |> dev |> EltypeAdaptor{eltypeθ}()
+            x = x |> dev |> EltypeAdaptor{eltypeθ}(dev)
             isempty(x) && return similar(x, recursive_eltype(θ), 0)
             return sum(abs2, view(loss_(x, θ), 1, :), dims = 2) #./ size_x
         end
@@ -298,7 +299,8 @@ function get_loss_function(
         init_params, loss_function, train_set, eltype0,
         ::WeightedIntervalTraining; τ = nothing
     )
-    train_set = train_set |> safe_get_device(init_params) |> EltypeAdaptor{eltype0}()
+    dev = safe_get_device(init_params)
+    train_set = train_set |> dev |> EltypeAdaptor{eltype0}(dev)
     return θ -> mean(abs2, loss_function(train_set, θ))
 end
 

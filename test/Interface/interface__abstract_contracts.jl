@@ -3,6 +3,7 @@ using ForwardDiff: derivative
 using Integrals: CubatureJLh
 using ModelingToolkit, NeuralPDE, SciMLBase, Lux, SymbolicIndexingInterface
 using Test
+using Zygote: Zygote
 
 struct MinimalTrainingStrategy <: NeuralPDE.AbstractTrainingStrategy end
 
@@ -64,6 +65,27 @@ end
 
         @test strategy isa NeuralPDE.AbstractTrainingStrategy
         @test loss([1.5, 2.0]) == 0.5
+    end
+
+    @testset "Training batches convert to Float32" begin
+        θ = Float32[2]
+        points = [0.25 0.5 0.75]
+        residual(x::AbstractMatrix{Float32}, p) = (only(p) - 1.0f0) .+ zero.(x)
+        grid = get_loss_function(
+            θ, (x, p) -> residual(only(x), p), [points], Float32, GridTraining(0.25)
+        )
+        quasi = get_loss_function(
+            θ, residual, ([0.0], [1.0]), Float32,
+            QuasiRandomTraining(3; resampling = false, minibatch = 2)
+        )
+        weighted = get_loss_function(
+            θ, residual, points, Float32, WeightedIntervalTraining([1.0], 3)
+        )
+
+        for objective in (grid, quasi, weighted)
+            @test objective(θ) === 1.0f0
+            @test only(Zygote.gradient(objective, θ)) == Float32[2]
+        end
     end
 
     @testset "QuadratureTraining skips empty prototype batches" begin
